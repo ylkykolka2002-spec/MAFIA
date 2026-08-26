@@ -2,286 +2,113 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <title>온라인 마피아 게임 사회자</title>
-  <script src="/socket.io/socket.io.js"></script>
+  <title>마피아 게임</title>
   <style>
-    body { font-family: sans-serif; margin: 20px; }
-    .box { border: 1px solid #ccc; padding: 15px; margin-bottom: 10px; border-radius: 8px; }
-    .dead { text-decoration: line-through; color: red; }
-    .desc-box { background-color: #f5f5f5; padding: 10px; border-radius: 5px; margin: 10px 0; }
-    .timer { font-size: 1.2rem; font-weight: bold; color: #e67e22; }
-    .status-msg { font-size: 1.1rem; font-weight: bold; color: #2980b9; margin: 10px 0; }
-    .option-box { background-color: #eef9ff; padding: 12px; border-radius: 6px; margin-bottom: 15px; border: 1px solid #bce8f1; }
-    
-    #playerList li {
-      margin-bottom: 12px;
-      padding: 6px 0;
-      font-size: 1.05rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      max-width: 380px;
-      border-bottom: 1px dashed #eee;
+    body { font-family: sans-serif; display: flex; gap: 20px; padding: 20px; }
+    #main-content { flex: 1; }
+    #police-sidebar {
+      width: 250px;
+      border: 2px solid #333;
+      padding: 15px;
+      border-radius: 8px;
+      background-color: #f9f9f9;
+      display: none; /* 기본은 숨김 (경찰일 때만 표시) */
     }
-    .action-btn { 
-      background-color: #3498db; 
-      color: white; 
-      border: none; 
-      padding: 8px 16px; 
-      border-radius: 6px; 
-      cursor: pointer; 
-      font-size: 0.95rem;
-      font-weight: bold;
-    }
-    .action-btn:hover { background-color: #2980b9; }
-    .confirm-btn {
-      background-color: #9b59b6;
-      color: white;
-      border: none;
-      padding: 10px 20px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 1rem;
-      font-weight: bold;
-      margin-bottom: 15px;
-    }
-    .confirm-btn:hover { background-color: #8e44ad; }
-    .restart-btn { 
-      background-color: #2ecc71; 
-      color: white; 
-      border: none; 
-      padding: 12px 20px; 
-      border-radius: 6px; 
-      cursor: pointer; 
-      font-size: 1rem; 
-      font-weight: bold;
-      margin-top: 15px; 
-    }
+    #police-sidebar h3 { margin-top: 0; color: #d9534f; }
+    .log-item { margin-bottom: 8px; padding: 5px; border-bottom: 1px dashed #ccc; }
   </style>
 </head>
 <body>
-  <h1>온라인 마피아 진행기</h1>
 
-  <div id="lobby" class="box">
-    <input type="text" id="username" placeholder="닉네임">
-    <input type="text" id="roomId" placeholder="방 코드">
-    <button onclick="joinRoom()">입장하기</button>
-  </div>
-
-  <div id="gameArea" class="box" style="display:none;">
-    <h2 id="phaseTitle">대기실</h2>
-    <div id="timerDisplay" class="timer"></div>
-    <div id="systemLog" class="status-msg"></div>
-
-    <!-- 방장용 게임 설정 영역 -->
-    <div id="hostOptionArea" class="option-box">
-      <h4>⚙️ 게임 옵션 설정 (방장용)</h4>
-      <label>마피아 수: </label>
-      <select id="mafiaCountSelect">
-        <option value="1">1명</option>
-        <option value="2">2명</option>
-      </select>
-      &nbsp;&nbsp;&nbsp;&nbsp;
-      <label>매춘부(Проститутка) 포함: </label>
-      <select id="prostituteSelect">
-        <option value="false">포함 안 함</option>
-        <option value="true">포함 (능력 무력화)</option>
-      </select>
+  <div id="main-content">
+    <h1>마피아 게임</h1>
+    <div id="setup-area">
+      <input type="text" id="roomIdInput" placeholder="방 번호">
+      <input type="text" id="nicknameInput" placeholder="닉네임">
+      <button onclick="joinGame()">입장하기</button>
     </div>
 
-    <p>내 직업 / Моя роль: <strong id="myRole" style="color: #d35400; font-size: 1.1rem;">대기 중...</strong></p>
-
-    <!-- 시민 전용 밤 확인 버튼 -->
-    <button id="citizenConfirmBtn" class="confirm-btn" style="display:none;" onclick="confirmCitizenNight()">
-      밤 확인하기 / Подтвердить
-    </button>
-
-    <div id="descContainer" class="desc-box" style="display:none;">
-      <p id="roleDescKo" style="margin: 0 0 5px 0; color: #333; font-weight: bold;"></p>
-      <p id="roleDescRu" style="margin: 0; color: #666; font-style: italic;"></p>
+    <div id="game-area" style="display:none;">
+      <h2 id="phaseTitle">게임 대기 중...</h2>
+      <p id="roleDisplay"></p>
+      <div id="playerList"></div>
+      <div id="systemLog" style="margin-top: 15px; color: blue;"></div>
     </div>
-
-    <h3>참여자 목록 (지목/투표)</h3>
-    <ul id="playerList" style="list-style: none; padding-left: 0;"></ul>
-
-    <button id="startBtn" onclick="startGame()">게임 시작 (방장용)</button>
-    <button id="restartBtn" class="restart-btn" style="display:none;" onclick="restartGame()">새 게임 시작 (다시하기)</button>
   </div>
 
+  <!-- 경찰 전용 조사 결과 기록 사이드바 -->
+  <div id="police-sidebar">
+    <h3>🔍 경찰 조사 기록</h3>
+    <div id="policeLogArea"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io();
-    let currentPhase = 'LOBBY';
-    let currentPlayers = [];
-    let myRoleName = '';
-    let hasActedThisNight = false;
+    let myRole = '';
 
-    const ROLE_TRANSLATIONS = {
-      '마피아': '마피아 / Мафия',
-      '경찰': '경찰 / Полиция',
-      '의사': '의사 / Доктор',
-      '매춘부': '매춘부 / Проститутка',
-      '시민': '시민 / Горожанин'
-    };
-
-    function getGameOptions() {
-      return {
-        mafiaCount: document.getElementById('mafiaCountSelect').value,
-        useProstitute: document.getElementById('prostituteSelect').value === 'true'
-      };
+    function joinGame() {
+      const roomId = document.getElementById('roomIdInput').value;
+      const nickname = document.getElementById('nicknameInput').value;
+      if (!roomId || !nickname) return alert('방 번호와 닉네임을 입력하세요!');
+      
+      socket.emit('joinRoom', { roomId, nickname });
     }
 
-    function joinRoom() {
-      const username = document.getElementById('username').value;
-      const roomId = document.getElementById('roomId').value;
-      if (!username || !roomId) return alert('닉네임과 방 코드를 입력하세요.');
-
-      socket.emit('joinRoom', { roomId, username });
-      document.getElementById('lobby').style.display = 'none';
-      document.getElementById('gameArea').style.display = 'block';
-    }
-
-    function startGame() {
-      socket.emit('startGame', getGameOptions());
-    }
-
-    function restartGame() {
-      socket.emit('restartGame', getGameOptions());
-    }
-
-    function confirmCitizenNight() {
-      if (hasActedThisNight) return;
-      hasActedThisNight = true;
-      socket.emit('nightAction', { targetId: null });
-      document.getElementById('citizenConfirmBtn').style.display = 'none';
-      alert('밤 행동을 완료했습니다. 다른 플레이어들을 기다려주세요.');
-    }
-
-    function handleAction(targetId, targetName) {
-      if (hasActedThisNight && currentPhase === 'NIGHT') {
-        return alert('이번 밤에는 이미 선택을 완료했습니다.');
-      }
-
-      const actionText = currentPhase === 'NIGHT' ? '지목' : '투표';
-      if (confirm(`[${targetName}]님을 ${actionText}하시겠습니까?`)) {
-        if (currentPhase === 'NIGHT') {
-          hasActedThisNight = true;
-          socket.emit('nightAction', { targetId });
-          alert('능력 대상을 선택했습니다. 다른 플레이어들을 기다려주세요.');
-        } else if (currentPhase === 'VOTE') {
-          socket.emit('voteAction', { targetId });
-          alert('투표를 완료했습니다.');
-        }
-      }
-    }
-
-    function renderPlayerList() {
-      const list = document.getElementById('playerList');
-      list.innerHTML = '';
-
-      currentPlayers.forEach(p => {
-        const li = document.createElement('li');
-        
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = `${p.username} ${p.isAlive ? '' : '(사망)'}`;
-        if (!p.isAlive) nameSpan.classList.add('dead');
-        li.appendChild(nameSpan);
-
-        const isSelf = p.id === socket.id;
-        const canDoctorTargetSelf = (myRoleName === '의사' && currentPhase === 'NIGHT');
-
-        if (p.isAlive && (!isSelf || canDoctorTargetSelf)) {
-          if (currentPhase === 'NIGHT' && !hasActedThisNight) {
-            if (['마피아', '경찰', '의사', '매춘부'].includes(myRoleName)) {
-              const btn = document.createElement('button');
-              btn.className = 'action-btn';
-              btn.textContent = '직업지목';
-              btn.onclick = () => handleAction(p.id, p.username);
-              li.appendChild(btn);
-            }
-          } else if (currentPhase === 'VOTE' && !isSelf) {
-            const btn = document.createElement('button');
-            btn.className = 'action-btn';
-            btn.textContent = '투표하기';
-            btn.onclick = () => handleAction(p.id, p.username);
-            li.appendChild(btn);
-          }
-        }
-        list.appendChild(li);
-      });
-    }
-
-    socket.on('updatePlayers', (players) => {
-      currentPlayers = players;
-      renderPlayerList();
+    // 1. 방 입장 성공 시 세션 저장 (새로고침 대비)
+    socket.on('joinSuccess', (data) => {
+      sessionStorage.setItem('mafia_session', JSON.stringify({
+        roomId: data.roomId,
+        nickname: data.nickname
+      }));
+      document.getElementById('setup-area').style.display = 'none';
+      document.getElementById('game-area').style.display = 'block';
     });
 
-    socket.on('gameStarted', ({ role, descKo, descRu }) => {
-      myRoleName = role;
-      document.getElementById('myRole').textContent = ROLE_TRANSLATIONS[role] || role;
-      document.getElementById('roleDescKo').textContent = `🇰🇷 ${descKo}`;
-      document.getElementById('roleDescRu').textContent = `🇷🇺 ${descRu}`;
-      document.getElementById('descContainer').style.display = 'block';
-      document.getElementById('startBtn').style.display = 'none';
-      document.getElementById('restartBtn').style.display = 'none';
-      document.getElementById('hostOptionArea').style.display = 'none';
-    });
-
-    socket.on('phaseChange', ({ phase, msg }) => {
-      currentPhase = phase;
-      document.getElementById('systemLog').textContent = msg;
-
-      if (phase === 'NIGHT') {
-        hasActedThisNight = false;
-        document.getElementById('phaseTitle').textContent = '🌙 밤이 되었습니다';
-        document.getElementById('timerDisplay').textContent = '모든 플레이어가 선택을 마칠 때까지 대기합니다.';
-        
-        if (myRoleName === '시민') {
-          document.getElementById('citizenConfirmBtn').style.display = 'inline-block';
-        } else {
-          document.getElementById('citizenConfirmBtn').style.display = 'none';
-        }
-
-      } else if (phase === 'DAY') {
-        document.getElementById('citizenConfirmBtn').style.display = 'none';
-        document.getElementById('phaseTitle').textContent = '☀️ 아침이 되었습니다 (토론 시간)';
-      } else if (phase === 'VOTE') {
-        document.getElementById('citizenConfirmBtn').style.display = 'none';
-        document.getElementById('phaseTitle').textContent = '⚖️ 투표 시간';
-        document.getElementById('timerDisplay').textContent = '';
-      }
-
-      renderPlayerList();
-    });
-
-    socket.on('timerUpdate', ({ timeLeft }) => {
-      if (currentPhase === 'DAY') {
-        const min = Math.floor(timeLeft / 60);
-        const sec = timeLeft % 60;
-        document.getElementById('timerDisplay').textContent = `⏱️ 남은 토론 시간: ${min}분 ${sec < 10 ? '0' : ''}${sec}초`;
+    // 2. 새로고침 및 재연결 시 자동 세션 복구
+    socket.on('connect', () => {
+      const savedSession = sessionStorage.getItem('mafia_session');
+      if (savedSession) {
+        const { roomId, nickname } = JSON.parse(savedSession);
+        socket.emit('reconnectUser', { roomId, nickname });
       }
     });
 
+    socket.on('reconnectSuccess', (data) => {
+      document.getElementById('setup-area').style.display = 'none';
+      document.getElementById('game-area').style.display = 'block';
+      
+      myRole = data.role;
+      if (myRole === '경찰') {
+        document.getElementById('police-sidebar').style.display = 'block';
+      }
+      document.getElementById('roleDisplay').innerText = `내 직업: ${myRole}`;
+      document.getElementById('systemLog').innerText = '재연결되었습니다.';
+    });
+
+    // 직업 부여 확인
+    socket.on('assignRole', (role) => {
+      myRole = role;
+      document.getElementById('roleDisplay').innerText = `내 직업: ${myRole}`;
+      
+      // 경찰인 경우 우측 조사 기록창 표시
+      if (myRole === '경찰') {
+        document.getElementById('police-sidebar').style.display = 'block';
+      }
+    });
+
+    // 3. 경찰 조사 결과 기록 (사이드바에 영구 누적)
     socket.on('policeResult', ({ targetName, isMafia }) => {
-      if (targetName) {
-        alert(`[🔍 경찰 조사 결과]\n\n[${targetName}]님은 ${isMafia}`);
-      } else {
-        alert(`[🔍 경찰 조사 결과]\n\n${isMafia}`);
-      }
-    });
+      const logArea = document.getElementById('policeLogArea');
+      const resultText = isMafia ? '⚠️ 마피아입니다!' : '✅ 시민입니다.';
+      
+      const item = document.createElement('div');
+      item.className = 'log-item';
+      item.innerHTML = `<strong>${targetName}</strong> ➡️ ${resultText}`;
+      logArea.appendChild(item);
 
-    socket.on('gameEnded', ({ winner, msg }) => {
-      alert(`[게임 종료] ${msg}`);
-      document.getElementById('phaseTitle').textContent = '🏆 게임 종료';
-      document.getElementById('systemLog').textContent = msg;
-      document.getElementById('timerDisplay').textContent = '';
-      document.getElementById('restartBtn').style.display = 'inline-block';
-      document.getElementById('hostOptionArea').style.display = 'block';
-      document.getElementById('citizenConfirmBtn').style.display = 'none';
-      currentPhase = 'ENDED';
-      renderPlayerList();
+      alert(`[조사 결과] ${targetName} 님은 ${resultText}`);
     });
-
-    socket.on('systemMessage', (msg) => alert(msg));
   </script>
 </body>
 </html>
