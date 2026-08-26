@@ -4,24 +4,26 @@
   <meta charset="UTF-8">
   <title>마피아 게임</title>
   <style>
-    body { font-family: sans-serif; display: flex; gap: 20px; padding: 20px; }
-    #main-content { flex: 1; }
+    body { font-family: sans-serif; display: flex; gap: 20px; padding: 20px; background-color: #f4f4f9; }
+    #main-content { flex: 1; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
     #police-sidebar {
-      width: 250px;
-      border: 2px solid #333;
+      width: 260px;
+      border: 2px solid #007bff;
       padding: 15px;
-      border-radius: 8px;
-      background-color: #f9f9f9;
-      display: none; /* 기본은 숨김 (경찰일 때만 표시) */
+      border-radius: 10px;
+      background-color: #eef6ff;
+      display: none;
     }
-    #police-sidebar h3 { margin-top: 0; color: #d9534f; }
-    .log-item { margin-bottom: 8px; padding: 5px; border-bottom: 1px dashed #ccc; }
+    #police-sidebar h3 { margin-top: 0; color: #0056b3; }
+    .log-item { margin-bottom: 8px; padding: 6px; background: white; border-radius: 5px; border-left: 4px solid #007bff; }
+    .player-btn { margin: 5px; padding: 8px 12px; cursor: pointer; }
   </style>
 </head>
 <body>
 
   <div id="main-content">
-    <h1>마피아 게임</h1>
+    <h1>🎭 마피아 게임</h1>
+    
     <div id="setup-area">
       <input type="text" id="roomIdInput" placeholder="방 번호">
       <input type="text" id="nicknameInput" placeholder="닉네임">
@@ -29,14 +31,25 @@
     </div>
 
     <div id="game-area" style="display:none;">
-      <h2 id="phaseTitle">게임 대기 중...</h2>
-      <p id="roleDisplay"></p>
+      <h2 id="phaseTitle">대기실</h2>
+      <h3 id="roleDisplay" style="color: #d9534f;"></h3>
+      
+      <h4>접속중인 플레이어:</h4>
       <div id="playerList"></div>
-      <div id="systemLog" style="margin-top: 15px; color: blue;"></div>
+
+      <div id="hostControls" style="display:none; margin-top: 20px;">
+        <button onclick="startGame()" style="padding: 10px 20px; font-size: 16px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer;">게임 시작하기</button>
+      </div>
+
+      <div id="actionArea" style="margin-top: 20px; display:none;">
+        <h4>🔍 경찰 조사할 대상을 선택하세요:</h4>
+        <div id="investigateButtons"></div>
+      </div>
+
+      <div id="systemLog" style="margin-top: 20px; font-weight: bold; color: #333;"></div>
     </div>
   </div>
 
-  <!-- 경찰 전용 조사 결과 기록 사이드바 -->
   <div id="police-sidebar">
     <h3>🔍 경찰 조사 기록</h3>
     <div id="policeLogArea"></div>
@@ -45,31 +58,35 @@
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io();
+    let currentRoomId = '';
+    let myNickname = '';
     let myRole = '';
 
     function joinGame() {
-      const roomId = document.getElementById('roomIdInput').value;
-      const nickname = document.getElementById('nicknameInput').value;
-      if (!roomId || !nickname) return alert('방 번호와 닉네임을 입력하세요!');
+      currentRoomId = document.getElementById('roomIdInput').value;
+      myNickname = document.getElementById('nicknameInput').value;
+      if (!currentRoomId || !myNickname) return alert('방 번호와 닉네임을 입력하세요!');
       
-      socket.emit('joinRoom', { roomId, nickname });
+      socket.emit('joinRoom', { roomId: currentRoomId, nickname: myNickname });
     }
 
-    // 1. 방 입장 성공 시 세션 저장 (새로고침 대비)
+    function startGame() {
+      socket.emit('startGame', { roomId: currentRoomId });
+    }
+
     socket.on('joinSuccess', (data) => {
-      sessionStorage.setItem('mafia_session', JSON.stringify({
-        roomId: data.roomId,
-        nickname: data.nickname
-      }));
+      sessionStorage.setItem('mafia_session', JSON.stringify({ roomId: data.roomId, nickname: data.nickname }));
       document.getElementById('setup-area').style.display = 'none';
       document.getElementById('game-area').style.display = 'block';
+      if (data.isHost) document.getElementById('hostControls').style.display = 'block';
     });
 
-    // 2. 새로고침 및 재연결 시 자동 세션 복구
     socket.on('connect', () => {
       const savedSession = sessionStorage.getItem('mafia_session');
       if (savedSession) {
         const { roomId, nickname } = JSON.parse(savedSession);
+        currentRoomId = roomId;
+        myNickname = nickname;
         socket.emit('reconnectUser', { roomId, nickname });
       }
     });
@@ -77,27 +94,46 @@
     socket.on('reconnectSuccess', (data) => {
       document.getElementById('setup-area').style.display = 'none';
       document.getElementById('game-area').style.display = 'block';
-      
-      myRole = data.role;
-      if (myRole === '경찰') {
-        document.getElementById('police-sidebar').style.display = 'block';
+      if (data.role) {
+        myRole = data.role;
+        document.getElementById('roleDisplay').innerText = `내 직업: ${myRole}`;
+        if (myRole === '경찰') document.getElementById('police-sidebar').style.display = 'block';
       }
-      document.getElementById('roleDisplay').innerText = `내 직업: ${myRole}`;
-      document.getElementById('systemLog').innerText = '재연결되었습니다.';
     });
 
-    // 직업 부여 확인
+    socket.on('updatePlayerList', (players) => {
+      const listDiv = document.getElementById('playerList');
+      listDiv.innerHTML = players.map(p => `<span>👤 ${p.nickname} </span>`).join(' | ');
+    });
+
     socket.on('assignRole', (role) => {
       myRole = role;
       document.getElementById('roleDisplay').innerText = `내 직업: ${myRole}`;
-      
-      // 경찰인 경우 우측 조사 기록창 표시
       if (myRole === '경찰') {
         document.getElementById('police-sidebar').style.display = 'block';
+        document.getElementById('actionArea').style.display = 'block';
       }
     });
 
-    // 3. 경찰 조사 결과 기록 (사이드바에 영구 누적)
+    socket.on('gameStarted', (data) => {
+      document.getElementById('phaseTitle').innerText = '게임 진행 중';
+      document.getElementById('systemLog').innerText = data.message;
+      document.getElementById('hostControls').style.display = 'none';
+
+      // 경찰 조사 버튼 생성
+      if (myRole === '경찰') {
+        const btnArea = document.getElementById('investigateButtons');
+        btnArea.innerHTML = '';
+        data.players.filter(p => p.nickname !== myNickname).forEach(p => {
+          const btn = document.createElement('button');
+          btn.className = 'player-btn';
+          btn.innerText = `${p.nickname} 조사`;
+          btn.onclick = () => socket.emit('investigate', { roomId: currentRoomId, targetNickname: p.nickname });
+          btnArea.appendChild(btn);
+        });
+      }
+    });
+
     socket.on('policeResult', ({ targetName, isMafia }) => {
       const logArea = document.getElementById('policeLogArea');
       const resultText = isMafia ? '⚠️ 마피아입니다!' : '✅ 시민입니다.';
@@ -109,6 +145,8 @@
 
       alert(`[조사 결과] ${targetName} 님은 ${resultText}`);
     });
+
+    socket.on('systemMessage', (msg) => alert(msg));
   </script>
 </body>
 </html>
