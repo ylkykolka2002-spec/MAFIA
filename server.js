@@ -172,7 +172,7 @@ io.on('connection', (socket) => {
   socket.on('startGame', (options) => handleStartGame(socket, options));
   socket.on('restartGame', (options) => handleStartGame(socket, options));
 
-  // 토론 시간 스킵
+  // 토론 넘어가기 기능
   socket.on('skipDayPhase', () => {
     const roomId = socket.roomId;
     const room = rooms[roomId];
