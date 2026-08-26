@@ -110,7 +110,6 @@ io.on('connection', (socket) => {
 
     const room = rooms[roomId];
     
-    // 이미 있는 유저면 소켓 ID 갱신 (새로고침 대응)
     let existingPlayer = room.players.find(p => p.username === username);
     if (existingPlayer) {
       existingPlayer.id = socket.id;
@@ -121,7 +120,6 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('updatePlayers', room.players);
   });
 
-  // 새로고침 복구 이벤트
   socket.on('reconnectUser', ({ roomId, username }) => {
     const room = rooms[roomId];
     if (!room) return;
@@ -132,7 +130,7 @@ io.on('connection', (socket) => {
 
     const me = room.players.find(p => p.username === username);
     if (me) {
-      me.id = socket.id; // 신규 소켓 ID로 업데이트
+      me.id = socket.id;
 
       socket.emit('reconnectSuccess', {
         state: room.state,
@@ -174,6 +172,16 @@ io.on('connection', (socket) => {
   socket.on('startGame', (options) => handleStartGame(socket, options));
   socket.on('restartGame', (options) => handleStartGame(socket, options));
 
+  // 토론 시간 스킵
+  socket.on('skipDayPhase', () => {
+    const roomId = socket.roomId;
+    const room = rooms[roomId];
+    if (room && room.state === 'DAY') {
+      if (room.timer) clearInterval(room.timer);
+      startVotePhase(roomId);
+    }
+  });
+
   socket.on('nightAction', ({ targetId }) => {
     const roomId = socket.roomId;
     const room = rooms[roomId];
@@ -212,9 +220,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('disconnect', () => {
-    // 재접속 지원을 위해 disconnect시 바로 제거하지 않음
-  });
+  socket.on('disconnect', () => {});
 });
 
 function startNightPhase(roomId) {
