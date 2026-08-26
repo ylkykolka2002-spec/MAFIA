@@ -32,7 +32,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      max-width: 380px;
+      max-width: 450px;
       border-bottom: 1px dashed #eee;
     }
     .action-btn { 
@@ -86,7 +86,7 @@
 <body>
 
   <div id="mainContainer">
-    <h1>온라인 마피아 진행기</h1>
+    <h1>온라인 마피아 게임 사회자</h1>
 
     <div id="lobby" class="box">
       <input type="text" id="username" placeholder="닉네임">
@@ -258,8 +258,14 @@
         const li = document.createElement('li');
         
         const nameSpan = document.createElement('span');
-        nameSpan.textContent = `${p.username} ${p.isAlive ? '' : '(사망)'}`;
-        if (!p.isAlive) nameSpan.classList.add('dead');
+        
+        if (p.isAlive) {
+          nameSpan.textContent = p.username;
+        } else {
+          const mafiaStatusText = p.isMafia ? '마피아였습니다' : '마피아가 아니었습니다';
+          nameSpan.textContent = `${p.username} (사망 - ${mafiaStatusText})`;
+          nameSpan.classList.add('dead');
+        }
         li.appendChild(nameSpan);
 
         const isSelf = p.id === socket.id;

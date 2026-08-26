@@ -60,6 +60,15 @@ function assignRoles(players, options = { mafiaCount: 1, useProstitute: false })
   });
 }
 
+function getPublicPlayers(players) {
+  return players.map(p => ({
+    id: p.id,
+    username: p.username,
+    isAlive: p.isAlive,
+    isMafia: p.isAlive ? null : (p.role === '마피아')
+  }));
+}
+
 function checkGameEnd(roomId) {
   const room = rooms[roomId];
   if (!room) return false;
@@ -117,7 +126,7 @@ io.on('connection', (socket) => {
       room.players.push({ id: socket.id, username, role: null, isAlive: true });
     }
 
-    io.to(roomId).emit('updatePlayers', room.players);
+    io.to(roomId).emit('updatePlayers', getPublicPlayers(room.players));
   });
 
   socket.on('reconnectUser', ({ roomId, username }) => {
@@ -137,9 +146,9 @@ io.on('connection', (socket) => {
         role: me.role,
         descKo: me.role ? ROLE_DESCRIPTIONS[me.role].ko : '',
         descRu: me.role ? ROLE_DESCRIPTIONS[me.role].ru : '',
-        players: room.players
+        players: getPublicPlayers(room.players)
       });
-      io.to(roomId).emit('updatePlayers', room.players);
+      io.to(roomId).emit('updatePlayers', getPublicPlayers(room.players));
     }
   });
 
@@ -156,7 +165,7 @@ io.on('connection', (socket) => {
     if (room.timer) clearInterval(room.timer);
 
     assignRoles(room.players, options);
-    io.to(roomId).emit('updatePlayers', room.players);
+    io.to(roomId).emit('updatePlayers', getPublicPlayers(room.players));
 
     room.players.forEach((p) => {
       io.to(p.id).emit('gameStarted', {
@@ -172,7 +181,6 @@ io.on('connection', (socket) => {
   socket.on('startGame', (options) => handleStartGame(socket, options));
   socket.on('restartGame', (options) => handleStartGame(socket, options));
 
-  // 토론 넘어가기 기능
   socket.on('skipDayPhase', () => {
     const roomId = socket.roomId;
     const room = rooms[roomId];
@@ -220,7 +228,20 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('disconnect', () => {});
+  socket.on('disconnect', () => {
+    const roomId = socket.roomId;
+    if (!roomId || !rooms[roomId]) return;
+
+    const room = rooms[roomId];
+    room.players = room.players.filter(p => p.id !== socket.id);
+
+    if (room.players.length === 0) {
+      if (room.timer) clearInterval(room.timer);
+      delete rooms[roomId];
+    } else {
+      io.to(roomId).emit('updatePlayers', getPublicPlayers(room.players));
+    }
+  });
 });
 
 function startNightPhase(roomId) {
@@ -287,7 +308,7 @@ function startDayPhase(roomId) {
   }
 
   room.state = 'DAY';
-  io.to(roomId).emit('updatePlayers', room.players);
+  io.to(roomId).emit('updatePlayers', getPublicPlayers(room.players));
 
   const nightResultMsg = deadPlayer
     ? `지난밤 마피아의 공격으로 [${deadPlayer}]님이 사망하셨습니다.`
@@ -362,7 +383,7 @@ function processVoteResult(roomId) {
     }
   }
 
-  io.to(roomId).emit('updatePlayers', room.players);
+  io.to(roomId).emit('updatePlayers', getPublicPlayers(room.players));
   io.to(roomId).emit('systemMessage', voteMsg);
 
   if (!checkGameEnd(roomId)) {
